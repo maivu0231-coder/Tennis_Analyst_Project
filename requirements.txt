@@ -1,0 +1,9 @@
+# Install torch and torchvision for your CPU/CUDA setup as described in README.md.
+opencv-python
+numpy
+pandas
+supervision
+ultralytics
+torch
+torchvision
+Pillow
