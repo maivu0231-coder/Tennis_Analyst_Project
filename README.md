@@ -30,7 +30,7 @@ Pipeline chính nằm trong `main.py`. Video đã chú thích được ghi vào 
 Project đọc video theo từng lô để chạy detection và tracking, sau đó đọc video theo luồng từng frame để vẽ kết quả. Hai detector YOLO xử lý người chơi và bóng; model EfficientNet-B2 dự đoán 14 keypoint sân. Các keypoint được dùng để tính homography và chiếu vị trí người chơi, bóng lên mini court.
 
 Video đầu ra có bounding box và ID người chơi, bounding box bóng cùng sơ đồ sân thu nhỏ. Kết quả phụ thuộc chất lượng video, model và các keypoint dự đoán.
-![ảnh demo kết quả](image.png)
+![ảnh demo kết quả](Images/image.png)
 ## Tính năng
 
 - Phát hiện người bằng YOLO11s và theo dõi ID bằng ByteTrack.
