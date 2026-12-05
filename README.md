@@ -1,89 +1,93 @@
+
+
 # Tennis Analyst Project
 
-Dự án computer vision phân tích video tennis: phát hiện và theo dõi người chơi, phát hiện bóng, nhận diện keypoint sân và trực quan hóa vị trí trên sơ đồ sân thu nhỏ.
+A computer vision project for analyzing tennis videos: detecting and tracking players, detecting the ball, identifying court keypoints, and visualizing positions on a mini-court diagram.
 
-Pipeline chính nằm trong `main.py`. Video đã chú thích được ghi vào `Outputs/`; video và ảnh trong thư mục này có thể đưa lên Git. Dữ liệu trong `Inputs/` được loại trừ khỏi Git.
+The main pipeline is implemented in `main.py`. Annotated videos are saved in `Outputs/`; videos and images in this directory can be committed to Git. Data in `Inputs/` is excluded from Git.
 
-## Mục lục
+## Table of Contents
 
 - [Tennis Analyst Project](#tennis-analyst-project)
-  - [Mục lục](#mục-lục)
-  - [Tổng quan](#tổng-quan)
-  - [Tính năng](#tính-năng)
-  - [Kiến trúc pipeline](#kiến-trúc-pipeline)
-  - [Model và kết quả đánh giá](#model-và-kết-quả-đánh-giá)
-    - [Model](#model)
-    - [Ball detection](#ball-detection)
-    - [Tennis-court keypoint](#tennis-court-keypoint)
-  - [Yêu cầu](#yêu-cầu)
-  - [Cài đặt](#cài-đặt)
-  - [Cấu hình và chạy](#cấu-hình-và-chạy)
-    - [Stub/cache](#stubcache)
-  - [Model và cache](#model-và-cache)
-  - [Cấu trúc project](#cấu-trúc-project)
-  - [Giới hạn](#giới-hạn)
-  - [Khắc phục sự cố](#khắc-phục-sự-cố)
-  - [Tham khảo](#tham-khảo)
+  - [Table of Contents](#table-of-contents)
+  - [Overview](#overview)
+  - [Features](#features)
+  - [Pipeline Architecture](#pipeline-architecture)
+  - [Models and Evaluation Results](#models-and-evaluation-results)
+    - [Models](#models)
+    - [Ball Detection](#ball-detection)
+    - [Tennis Court Keypoints](#tennis-court-keypoints)
+  - [Requirements](#requirements)
+  - [Installation](#installation)
+  - [Configuration and Usage](#configuration-and-usage)
+    - [Stubs/Cache](#stubscache)
+  - [Models and Cache](#models-and-cache)
+  - [Project Structure](#project-structure)
+  - [Limitations](#limitations)
+  - [Troubleshooting](#troubleshooting)
+  - [References](#references)
 
-## Tổng quan
+## Overview
 
-Project đọc video theo từng lô để chạy detection và tracking, sau đó đọc video theo luồng từng frame để vẽ kết quả. Hai detector YOLO xử lý người chơi và bóng; model EfficientNet-B2 dự đoán 14 keypoint sân. Các keypoint được dùng để tính homography và chiếu vị trí người chơi, bóng lên mini court.
+The project reads video in batches to perform detection and tracking, then reads the video frame by frame to visualize the results. Two YOLO detectors handle player and ball detection, while an EfficientNet-B2 model predicts 14 court keypoints. These keypoints are used to calculate a homography and project player and ball positions onto a mini-court.
 
-Video đầu ra có bounding box và ID người chơi, bounding box bóng cùng sơ đồ sân thu nhỏ. Kết quả phụ thuộc chất lượng video, model và các keypoint dự đoán.
-![ảnh demo kết quả](Images/image.png)
-## Tính năng
+The output video includes player bounding boxes and IDs, ball bounding boxes, and a mini-court diagram. The results depend on video quality, model performance, and predicted keypoints.
 
-- Phát hiện người bằng YOLO11s và theo dõi ID bằng ByteTrack.
-- Lọc detection theo chuyển động và chọn tối đa hai người chơi trong mỗi frame dựa trên khoảng cách đến keypoint sân.
-- Phát hiện bóng bằng một checkpoint YOLO riêng; lọc candidate theo confidence, kích thước, tỷ lệ khung hình và chuyển động.
-- Nội suy vị trí bóng ở các frame bị thiếu detection.
-- Dự đoán 14 keypoint sân bằng EfficientNet-B2 với Linear head 28 đầu ra (14 cặp tọa độ x/y).
-- Tính homography bằng OpenCV RANSAC và vẽ vị trí người chơi/bóng lên mini court.
-- Lưu kết quả trung gian dạng stub để dùng lại khi chạy lại pipeline.
-- Đọc và ghi video theo luồng ở bước annotation để hạn chế bộ nhớ dùng cho các frame video.
+![Demo Result](Images/image.png)
 
-## Kiến trúc pipeline
+## Features
+
+- Detect players using YOLO11s and track their IDs using ByteTrack.
+- Filter detections based on motion and select up to two players in each frame based on their distances to court keypoints.
+- Detect the ball using a separate YOLO checkpoint; filter candidates based on confidence, size, aspect ratio, and motion.
+- Interpolate ball positions in frames where detections are missing.
+- Predict 14 court keypoints using EfficientNet-B2 with a Linear head producing 28 outputs (14 x/y coordinate pairs).
+- Calculate homography using OpenCV RANSAC and project player/ball positions onto the mini-court.
+- Save intermediate results as stubs for reuse when rerunning the pipeline.
+- Read and write video frame by frame during the annotation stage to reduce memory usage for video frames.
+
+## Pipeline Architecture
 
 ```text
-Video đầu vào
-   ├─ PlayerTracker (YOLO11s + ByteTrack) ──► detection và ID người chơi
-   ├─ KeypointTracker (EfficientNet-B2) ────► 14 keypoint sân mỗi frame
-   ├─ filter_player ─────────────────────────► tối đa hai người chơi mỗi frame
-   ├─ BallTracker (YOLO11s) ─────────────────► detection và track bóng
-   ├─ Ball interpolation ────────────────────► lấp một số frame bóng bị mất
-   ├─ MiniCourt / homography RANSAC ─────────► vị trí trên sơ đồ sân
-   └─ Annotation ───────────────────────────► video trong Outputs/
+Input Video
+   ├─ PlayerTracker (YOLO11s + ByteTrack) ──► Player detections and IDs
+   ├─ KeypointTracker (EfficientNet-B2) ────► 14 court keypoints per frame
+   ├─ filter_player ─────────────────────────► Up to two players per frame
+   ├─ BallTracker (YOLO11s) ─────────────────► Ball detection and tracking
+   ├─ Ball interpolation ────────────────────► Fill in some missing ball detections
+   ├─ MiniCourt / homography RANSAC ─────────► Positions on the mini-court
+   └─ Annotation ───────────────────────────► Video saved in Outputs/
 ```
 
-`MiniCourt` hiện tính phép chiếu từ keypoint của frame đầu tiên. Pipeline chưa cập nhật homography theo chuyển động hoặc thay đổi góc camera trong video.
+`MiniCourt` currently calculates the projection using keypoints from the first frame. The pipeline does not update the homography to account for camera movement or changes in camera angle throughout the video.
 
-## Model và kết quả đánh giá
+## Models and Evaluation Results
 
-### Model
+### Models
 
-| Model/checkpoint | Vai trò |
+| Model/Checkpoint | Role |
 |---|---|
-| `src/Models/yolo11s.pt` | YOLO11s dùng phát hiện người chơi. |
-| `src/Models/ball.pt` | Checkpoint YOLO11s dùng phát hiện bóng. |
-| `src/Models/kp.pth` | Trọng số model keypoint EfficientNet-B2 với Linear head 28 đầu ra. |
-| `src/Models/best.pt` | Checkpoint bổ sung; pipeline hiện tại không tham chiếu trực tiếp đến file này. |
+| `src/Models/yolo11s.pt` | YOLO11s used for player detection. |
+| `src/Models/ball.pt` | YOLO11s checkpoint used for ball detection. |
+| `src/Models/kp.pth` | EfficientNet-B2 keypoint model weights with a Linear head producing 28 outputs. |
+| `src/Models/best.pt` | Additional checkpoint; this file is not directly referenced by the current pipeline. |
 
-Khi gọi `predict()` mà không truyền `imgsz`, Ultralytics dùng kích thước inference mặc định 640. Trong tracker bóng, `predict()` nhận `conf=0.1`, sau đó candidate được lọc tiếp bằng ngưỡng confidence `0.35`.
+When `predict()` is called without specifying `imgsz`, Ultralytics uses the default inference size of 640. In the ball tracker, `predict()` receives `conf=0.1`, after which candidates are further filtered using a confidence threshold of `0.35`.
 
-### Ball detection
+### Ball Detection
 
-| Metric | Kết quả |
+| Metric | Result |
 |---|---:|
 | Precision | 0.9923898891489248 |
 | Recall | 1.0 |
 | mAP50 | 0.995 |
 | mAP50-95 | 0.5444909090909091 |
 
-### Tennis-court keypoint
+### Tennis Court Keypoints
 
-Model dùng EfficientNet-B2 làm backbone và Linear head dự đoán 28 giá trị tọa độ cho 14 keypoint.
+The model uses EfficientNet-B2 as its backbone and a Linear head to predict 28 coordinate values for 14 keypoints.
 
-| Metric | Kết quả |
+| Metric | Result |
 |---|---:|
 | MAE | 56.7767 px |
 | RMSE | 62.4694 px |
@@ -94,25 +98,25 @@ Model dùng EfficientNet-B2 làm backbone và Linear head dự đoán 28 giá tr
 | Inference time | 114.97 ms/image |
 | FPS | 8.70 |
 
-Các số liệu trên là kết quả đánh giá được ghi nhận cho từng model riêng; chúng không phải đánh giá độ chính xác tổng thể của pipeline. Thông tin về cấu hình đánh giá và phần cứng không được lưu đầy đủ trong project. Chưa có metric đánh giá player được ghi nhận ở đây.
+The metrics above are evaluation results recorded for each individual model; they do not represent the overall accuracy of the entire pipeline. Information about the evaluation configuration and hardware was not fully recorded in the project. No player evaluation metrics are currently documented here.
 
-## Yêu cầu
+## Requirements
 
-- Python 3.10 trở lên.
-- Các package trong `requirements.txt`.
-- Các checkpoint model trong `src/Models/`.
-- Video đầu vào OpenCV có thể đọc được.
-- GPU NVIDIA/CUDA là tùy chọn; CPU có thể chạy chậm hơn.
+- Python 3.10 or later.
+- Packages listed in `requirements.txt`.
+- Model checkpoints in `src/Models/`.
+- An input video that can be read by OpenCV.
+- An NVIDIA/CUDA GPU is optional; execution on CPU may be slower.
 
-## Cài đặt
+## Installation
 
-Mở terminal tại thư mục gốc project:
+Open a terminal in the project root directory:
 
 ```powershell
 python -m venv .venv
 ```
 
-Kích hoạt môi trường:
+Activate the environment:
 
 ```powershell
 # Windows PowerShell
@@ -122,20 +126,20 @@ Kích hoạt môi trường:
 source .venv/bin/activate
 ```
 
-Cài PyTorch và Torchvision tương thích với hệ điều hành/CUDA từ hướng dẫn cài đặt PyTorch, sau đó cài các dependency:
+Install PyTorch and Torchvision versions compatible with your operating system/CUDA configuration by following the official PyTorch installation guide. Then install the project dependencies:
 
 ```bash
 python -m pip install --upgrade pip
 pip install -r requirements.txt
 ```
 
-Nếu pip cài PyTorch/Torchvision không phù hợp với máy, cài lại hai package này theo cấu hình CPU hoặc CUDA được PyTorch hỗ trợ.
+If pip installs incompatible versions of PyTorch/Torchvision for your machine, reinstall these two packages using a CPU or CUDA configuration supported by PyTorch.
 
-## Cấu hình và chạy
+## Configuration and Usage
 
-1. Đặt video cục bộ vào `Inputs/`, ví dụ `Inputs/input_video.mp4`. Nội dung trong thư mục này không được Git theo dõi.
-2. Mở `main.py` và sửa đường dẫn input/output, model và stub cho phù hợp với thư mục project. Các đường dẫn mẫu hiện tại bắt đầu bằng `Personal_Project/Tennis_Analyst_Project_v2/...` và được tính từ working directory.
-3. Dùng các đường dẫn tương đối từ thư mục gốc project, ví dụ:
+1. Place your local video in `Inputs/`, for example, `Inputs/input_video.mp4`. The contents of this directory are not tracked by Git.
+2. Open `main.py` and modify the input/output paths, model paths, and stub paths to match your project directory. The current example paths start with `Personal_Project/Tennis_Analyst_Project_v2/...` and are relative to the working directory.
+3. Use relative paths from the project root directory, for example:
 
 ```python
 input_video_path = "Inputs/input_video.mp4"
@@ -146,77 +150,78 @@ ball_tracker = BallTracker(model_path="src/Models/ball.pt")
 keypoint_tracker = KeypointTracker(model_path="src/Models/kp.pth")
 ```
 
-Ở các lời gọi tracker trong `main.py`, đặt stub path vào `src/Stubs/`, ví dụ `src/Stubs/player_stub.pt`, `src/Stubs/ball_stub.pt` và `src/Stubs/keypoint_stub.pt`.
+In the tracker calls in `main.py`, set the stub paths inside `src/Stubs/`, for example, `src/Stubs/player_stub.pt`, `src/Stubs/ball_stub.pt`, and `src/Stubs/keypoint_stub.pt`.
 
-Chạy từ thư mục gốc project:
+Run the project from the project root directory:
 
 ```bash
 python main.py
 ```
 
-Video kết quả được ghi theo `output_video_path`; thư mục `Outputs/` không bị `.gitignore` loại trừ, nên có thể commit video và ảnh kết quả.
+The output video is saved according to `output_video_path`. The `Outputs/` directory is not excluded by `.gitignore`, so result videos and images can be committed.
 
-### Stub/cache
+### Stubs/Cache
 
-Trong `main.py`, các tracker được gọi với `use_stub=True`:
+In `main.py`, the trackers are called with `use_stub=True`:
 
-- Nếu stub tồn tại và tương thích, tracker đọc dữ liệu cache thay vì chạy inference lại.
-- Nếu stub chưa tồn tại, tracker chạy inference và ghi kết quả vào stub path.
-- Đặt `use_stub=False` để chạy inference mới và không đọc/ghi stub.
+- If a compatible stub already exists, the tracker loads cached data instead of running inference again.
+- If the stub does not exist, the tracker runs inference and saves the results to the stub path.
+- Set `use_stub=False` to run fresh inference without reading from or writing to stubs.
 
-Khi đổi video, model, thông số inference hoặc logic tracking, dùng stub path mới hoặc đặt `use_stub=False` để tránh dùng cache cũ. Stub là dữ liệu pickle, không phải trọng số model. Tracker vẫn khởi tạo model từ checkpoint khi tạo đối tượng.
+When changing the video, model, inference parameters, or tracking logic, use a new stub path or set `use_stub=False` to avoid using outdated cache data. Stubs are pickle data, not model weights. The tracker still initializes the model from its checkpoint when the object is created.
 
-`batch_size` điều khiển số frame xử lý mỗi lần. Nếu thiếu bộ nhớ, giảm giá trị này.
+`batch_size` controls the number of frames processed at a time. Reduce this value if you encounter memory issues.
 
-## Model và cache
+## Models and Cache
 
-Các checkpoint cần thiết nằm trong `src/Models/`; cache được đặt trong `src/Stubs/`. Repository cũng có mã đánh giá và một số dữ liệu huấn luyện trong `Training/`. Video/ảnh đầu vào để chạy pipeline nên đặt trong `Inputs/` và không được commit.
+The required checkpoints are located in `src/Models/`, while cached data is stored in `src/Stubs/`. The repository also contains evaluation code and some training data in `Training/`. Input videos/images used to run the pipeline should be placed in `Inputs/` and should not be committed.
 
-## Cấu trúc project
+## Project Structure
 
 ```text
 .
-├── Inputs/                 # Media đầu vào cục bộ, bị Git bỏ qua
-├── Outputs/                # Video/ảnh kết quả, có thể commit
+├── Inputs/                 # Local input media, ignored by Git
+├── Outputs/                # Output videos/images, can be committed
 ├── src/
-│   ├── Constant/           # Kích thước sân tennis
-│   ├── Mini_Court/         # Homography và sơ đồ sân thu nhỏ
-│   ├── Models/             # Checkpoint model
-│   ├── Stubs/              # Cache tracking
-│   ├── Tracker/            # Player, ball và keypoint tracker
-│   └── Ultils/             # Hàm đọc/ghi video
-├── Training/               # Mã, dữ liệu và kết quả đánh giá
-├── main.py                 # Điều phối pipeline
+│   ├── Constant/           # Tennis court dimensions
+│   ├── Mini_Court/         # Homography and mini-court diagram
+│   ├── Models/             # Model checkpoints
+│   ├── Stubs/              # Tracking cache
+│   ├── Tracker/            # Player, ball, and keypoint trackers
+│   └── Ultils/             # Video read/write utilities
+├── Training/               # Training code, data, and evaluation results
+├── main.py                 # Pipeline orchestration
 ├── requirements.txt        # Python dependencies
 └── README.md
 ```
 
-Tên thư mục `Ultils` được giữ như trong source code.
+The directory name `Ultils` is preserved as it appears in the source code.
 
-## Giới hạn
+## Limitations
 
-- Homography dựa trên 14 keypoint của frame đầu tiên; khi camera lia, zoom hoặc đổi góc, vị trí mini court ở các frame sau có thể lệch.
-- Chọn player dùng khoảng cách pixel từ điểm chân bounding box tới keypoint sân; đây là heuristic, không phải nhận diện vị trí sân đã hiệu chỉnh phối cảnh.
-- Nội suy bóng tạo vị trí ước lượng ở frame không có detection trực tiếp.
-- Kết quả keypoint hiện có sai số trung bình lớn và PCK@20 thấp; phép chiếu mini court có thể bị ảnh hưởng đáng kể.
-- Chất lượng tracking và annotation phụ thuộc video, model và cache được dùng.
-- Bước đọc/ghi video theo luồng giảm lượng frame giữ trong bộ nhớ, nhưng track của toàn video vẫn được lưu trong bộ nhớ.
+- Homography is based on the 14 keypoints from the first frame. When the camera pans, zooms, or changes angle, mini-court positions in subsequent frames may become inaccurate.
+- Player selection uses the pixel distance from the bottom-center point of the bounding box to court keypoints. This is a heuristic, not a perspective-corrected court position estimation method.
+- Ball interpolation generates estimated positions for frames without direct detections.
+- The current keypoint evaluation shows a high mean error and low PCK@20; therefore, mini-court projection may be significantly affected.
+- Tracking and annotation quality depend on the video, models, and cache being used.
+- Reading and writing video frame by frame reduces the number of frames held in memory, but tracking data for the entire video is still stored in memory.
 
-## Khắc phục sự cố
+## Troubleshooting
 
-| Vấn đề | Cách kiểm tra |
+| Issue | What to Check |
 |---|---|
-| Không tìm thấy checkpoint | Kiểm tra `model_path` tương đối với thư mục đang chạy; model nằm trong `src/Models/`. |
-| Không mở được video | Kiểm tra `input_video_path`, codec và khả năng đọc video của OpenCV. |
-| Không tìm thấy module trong `src` | Chạy `python main.py` từ thư mục gốc project để Python nhận diện package `src`. |
-| Kết quả cũ xuất hiện | Đổi stub path hoặc đặt `use_stub=False` để inference lại. |
-| Thiếu bộ nhớ | Giảm `batch_size`; thử video ngắn hoặc độ phân giải thấp hơn. |
-| Mini court bị lệch | Kiểm tra keypoint frame đầu, góc camera và homography. |
+| Checkpoint not found | Check whether `model_path` is relative to the working directory. Models are located in `src/Models/`. |
+| Cannot open video | Check `input_video_path`, the codec, and whether OpenCV can read the video. |
+| Cannot find modules in `src` | Run `python main.py` from the project root directory so Python can recognize the `src` package. |
+| Old results appear | Change the stub path or set `use_stub=False` to run inference again. |
+| Out of memory | Reduce `batch_size`; try a shorter video or lower resolution. |
+| Mini-court positions are inaccurate | Check the keypoints in the first frame, camera angle, and homography. |
 
-## Tham khảo
+## References
 
 - [Ultralytics](https://docs.ultralytics.com/)
 - [OpenCV](https://docs.opencv.org/)
 - [PyTorch](https://pytorch.org/get-started/locally/)
 - [Torchvision](https://pytorch.org/vision/stable/index.html)
 - [Supervision](https://supervision.roboflow.com/)
+
